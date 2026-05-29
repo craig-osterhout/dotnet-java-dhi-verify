@@ -1,0 +1,20 @@
+#syntax=docker/dockerfile:1
+
+# === Build stage: Compile and package the Java application with Maven ===
+FROM dhi.io/maven:3-alpine3.21-dev AS builder
+
+WORKDIR /app
+COPY . ./
+
+# Install any additional packages if needed using apk
+# RUN apk add --no-cache git
+
+RUN mvn -B package -DskipTests
+
+# === Final stage: Create minimal runtime image ===
+FROM dhi.io/eclipse-temurin:21-alpine3.21
+
+WORKDIR /app
+COPY --from=builder /app/target/app.jar /app/app.jar
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

@@ -1,0 +1,19 @@
+#syntax=docker/dockerfile:1
+
+FROM cgr.dev/chainguard/dotnet-sdk:latest-dev AS builder
+
+WORKDIR /src
+COPY . ./
+
+# Install any additional packages if needed using apk
+# RUN apk add --no-cache git
+
+RUN dotnet restore
+RUN dotnet publish -c Release -o /app --no-restore
+
+FROM cgr.dev/chainguard/aspnet-runtime:latest
+
+WORKDIR /app
+COPY --from=builder /app ./
+
+ENTRYPOINT ["dotnet", "app.dll"]

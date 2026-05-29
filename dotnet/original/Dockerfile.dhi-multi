@@ -1,0 +1,21 @@
+#syntax=docker/dockerfile:1
+
+# === Build stage: Restore, build, and publish the .NET application ===
+FROM dhi.io/dotnet-sdk:8-alpine3.21-dev AS builder
+
+WORKDIR /src
+COPY . ./
+
+# Install any additional packages if needed using apk
+# RUN apk add --no-cache git
+
+RUN dotnet restore
+RUN dotnet publish -c Release -o /app --no-restore
+
+# === Final stage: Create minimal runtime image ===
+FROM dhi.io/dotnet-aspnet:8-alpine3.21
+
+WORKDIR /app
+COPY --from=builder /app ./
+
+ENTRYPOINT ["dotnet", "app.dll"]

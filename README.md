@@ -2,28 +2,57 @@
 
 Verification repo for [docker/docs#25201](https://github.com/docker/docs/pull/25201), which adds .NET and Java migration examples for Docker Hardened Images (DHI).
 
-Each directory contains a minimal sample app and all Dockerfile variants from the PR. Everything was built and run locally to confirm what works and what doesn't.
+Each directory contains a minimal sample app, the original Dockerfiles from the PR (`original/`), and corrected Dockerfiles that build and run successfully (`fixed/`).
 
 ---
 
 ## Structure
 
 ```
-dotnet/          minimal .NET 8 console app
+dotnet/
   app.csproj
   Program.cs
-  Dockerfile.doi-before      Before (DOI)   — mcr.microsoft.com/dotnet/sdk:8.0
-  Dockerfile.wolfi-before    Before (Wolfi) — cgr.dev/chainguard/dotnet-sdk:latest-dev
-  Dockerfile.dhi-multi       After (multi-stage, corrected)
-  Dockerfile.dhi-single      After (single-stage, corrected)
+  original/                    Dockerfiles copied verbatim from the PR
+    Dockerfile.ubuntu-before   FAILS: ubuntu/dotnet-sdk:8.0-24.04 does not exist
+    Dockerfile.wolfi-before    FAILS: non-root permissions + net8/net10 runtime mismatch
+    Dockerfile.doi-before      OK
+    Dockerfile.dhi-multi       FAILS: dhi.io/dotnet-sdk and dhi.io/dotnet-aspnet do not exist
+    Dockerfile.dhi-single      FAILS: same + redundant cp step
+  fixed/                       Corrected Dockerfiles — all build and run
+    Dockerfile.wolfi-before
+    Dockerfile.doi-before
+    Dockerfile.dhi-multi
+    Dockerfile.dhi-single
 
-java/            minimal Maven/Java 21 app
+java/
   pom.xml
   src/main/java/com/example/App.java
-  Dockerfile.doi-before      Before (DOI)   — maven:3.9-eclipse-temurin-21
-  Dockerfile.wolfi-before    Before (Wolfi) — cgr.dev/chainguard/maven:latest-dev
-  Dockerfile.dhi-multi       After (multi-stage, corrected)
-  Dockerfile.dhi-single      After (single-stage, corrected)
+  original/                    Dockerfiles copied verbatim from the PR
+    Dockerfile.ubuntu-before   FAILS: ubuntu/jre has no shell, no javac, no mvn
+    Dockerfile.wolfi-before    OK
+    Dockerfile.doi-before      OK
+    Dockerfile.dhi-multi       FAILS: dhi.io/maven:3-alpine3.21-dev does not exist
+    Dockerfile.dhi-single      FAILS: same
+  fixed/                       Corrected Dockerfiles — all build and run
+    Dockerfile.ubuntu-before
+    Dockerfile.wolfi-before    (same as original)
+    Dockerfile.doi-before      (same as original)
+    Dockerfile.dhi-multi
+    Dockerfile.dhi-single
+```
+
+## Building
+
+Run all commands from the language directory so the source files are in the build context:
+
+```
+cd dotnet
+docker build -f original/Dockerfile.doi-before .
+docker build -f fixed/Dockerfile.dhi-multi .
+
+cd java
+docker build -f original/Dockerfile.wolfi-before .
+docker build -f fixed/Dockerfile.dhi-multi .
 ```
 
 ---
@@ -34,29 +63,35 @@ java/            minimal Maven/Java 21 app
 
 | Variant | Dockerfile | Build | Run | Notes |
 |---|---|---|---|---|
-| Before (Ubuntu) | — | — | — | Removed — `ubuntu/dotnet-sdk:8.0-24.04` does not exist |
-| Before (Wolfi) | `Dockerfile.wolfi-before` | ✅ | ⚠️ | Builds fine, but `latest` is now .NET 10 — fails at runtime with a net8.0 app (see note below) |
-| Before (DOI) | `Dockerfile.doi-before` | ✅ | ✅ | |
-| After (multi-stage) | `Dockerfile.dhi-multi` | ✅ | ✅ | PR had wrong image names and tags (see fixes below) |
-| After (single-stage) | `Dockerfile.dhi-single` | ✅ | ✅ | PR had wrong image names, tags, and a broken `cp` step |
+| Before (Ubuntu) | `original/Dockerfile.ubuntu-before` | ❌ | — | `ubuntu/dotnet-sdk:8.0-24.04` does not exist — tab should be removed |
+| Before (Wolfi) | `original/Dockerfile.wolfi-before` | ❌ | — | Chainguard non-root user can't create `/app/`; also `latest` is now .NET 10 — fails at runtime with net8.0 app |
+| Before (Wolfi) | `fixed/Dockerfile.wolfi-before` | ✅ | ⚠️ | Builds with path fix; runtime version note below |
+| Before (DOI) | `original/Dockerfile.doi-before` | ✅ | ✅ | |
+| After (multi-stage) | `original/Dockerfile.dhi-multi` | ❌ | — | `dhi.io/dotnet-sdk` and `dhi.io/dotnet-aspnet` do not exist |
+| After (multi-stage) | `fixed/Dockerfile.dhi-multi` | ✅ | ✅ | |
+| After (single-stage) | `original/Dockerfile.dhi-single` | ❌ | — | `dhi.io/dotnet-sdk` does not exist; also has broken `cp` step |
+| After (single-stage) | `fixed/Dockerfile.dhi-single` | ✅ | ✅ | |
 
 ### Java
 
 | Variant | Dockerfile | Build | Run | Notes |
 |---|---|---|---|---|
-| Before (Ubuntu) | — | ❌ | — | `ubuntu/jre:21-24.04` has no shell, no `javac`, no `mvn` — build fails |
-| Before (Wolfi) | `Dockerfile.wolfi-before` | ✅ | ✅ | |
-| Before (DOI) | `Dockerfile.doi-before` | ✅ | ✅ | |
-| After (multi-stage) | `Dockerfile.dhi-multi` | ✅ | ✅ | PR had wrong image names and tags (see fixes below) |
-| After (single-stage) | `Dockerfile.dhi-single` | ✅ | ✅ | PR had wrong image name and tag |
+| Before (Ubuntu) | `original/Dockerfile.ubuntu-before` | ❌ | — | `ubuntu/jre` is a Pebble-based image with no shell, no `javac`, no `mvn` |
+| Before (Ubuntu) | `fixed/Dockerfile.ubuntu-before` | ✅ | ✅ | Uses `ubuntu:24.04` with JDK + Maven installed via apt |
+| Before (Wolfi) | `original/Dockerfile.wolfi-before` | ✅ | ✅ | |
+| Before (DOI) | `original/Dockerfile.doi-before` | ✅ | ✅ | |
+| After (multi-stage) | `original/Dockerfile.dhi-multi` | ❌ | — | `dhi.io/maven:3-alpine3.21-dev` and `dhi.io/eclipse-temurin:21-alpine3.21` do not exist |
+| After (multi-stage) | `fixed/Dockerfile.dhi-multi` | ✅ | ✅ | |
+| After (single-stage) | `original/Dockerfile.dhi-single` | ❌ | — | `dhi.io/maven:3-alpine3.21-dev` does not exist |
+| After (single-stage) | `fixed/Dockerfile.dhi-single` | ✅ | ✅ | |
 
 ---
 
 ## Issues found
 
-### Java — `Before (Ubuntu)` breaks the build
+### Java — `Before (Ubuntu)` uses a Pebble-based image as a build stage
 
-`ubuntu/jre:21-24.04` is a JRE-only image. It has no shell (`/bin/sh`), no `javac`, and no `mvn`. The `RUN mvn -B package -DskipTests` line fails immediately:
+`ubuntu/jre:21-24.04` is a Canonical "rock" image built with Pebble. It has no shell (`/bin/sh`), no `javac`, and no `mvn`. The `RUN mvn -B package` step fails immediately:
 
 ```
 $ docker build . (using ubuntu/jre:21-24.04 AS builder)
@@ -66,7 +101,7 @@ runc run failed: exec: "/bin/sh": stat /bin/sh: no such file or directory
 ERROR: exit code: 1
 ```
 
-Fix: use `ubuntu/jdk:21-24.04` as the build stage and install Maven via `apt-get install -y maven`.
+The same applies to `ubuntu/jdk:21-24.04` — it is also Pebble-based with a broken dpkg, making it unsuitable as a build base. The fix is to use `ubuntu:24.04` (standard Ubuntu) and install JDK and Maven via apt. See `java/fixed/Dockerfile.ubuntu-before`.
 
 ---
 
@@ -79,13 +114,21 @@ $ docker manifest inspect ubuntu/dotnet-sdk:8.0-24.04
 → not found
 ```
 
-The runtime image exists with a suffix (`ubuntu/dotnet-aspnet:8.0-24.04_stable`), but there is no SDK equivalent. Unlike Go, Python, and Node.js, there is no Ubuntu-based "before" story for .NET. The tab should be removed.
+Unlike Go, Python, and Node.js, there is no Canonical `ubuntu/*` .NET SDK image. The tab should be removed. The runtime image exists but requires a `_stable`/`_edge` suffix (`ubuntu/dotnet-aspnet:8.0-24.04_stable`).
 
 ---
 
-### .NET — `Before (Wolfi)` runtime version mismatch
+### .NET — `Before (Wolfi)` has two issues
 
-`cgr.dev/chainguard/dotnet-sdk:latest-dev` and `cgr.dev/chainguard/aspnet-runtime:latest` now ship .NET 10 (confirmed: `dotnet --version` → `10.0.300`). The Dockerfile compiles fine but fails at runtime if the app targets net8.0:
+**1. Non-root permissions:** `cgr.dev/chainguard/dotnet-sdk:latest-dev` runs as non-root. Publishing to `/app/` (a root-level directory) fails:
+
+```
+error MSB3191: Unable to create directory "/app/". Access to the path '/app/' is denied.
+```
+
+Fix: publish to a path within the working directory (e.g. `-o /src/out`), then `COPY --from=builder /src/out ./` in the final stage. See `dotnet/fixed/Dockerfile.wolfi-before`.
+
+**2. Runtime version mismatch:** `cgr.dev/chainguard/dotnet-sdk:latest-dev` is now .NET 10 (`10.0.300`). A net8.0 app fails at runtime:
 
 ```
 $ docker run dhi-test-dotnet-wolfi
@@ -95,9 +138,7 @@ The following frameworks were found:
   10.0.8 at [/usr/share/dotnet/shared/Microsoft.NETCore.App]
 ```
 
-The Dockerfile is structurally correct and works fine for net10.0 apps. Worth noting in the docs that `latest` now resolves to .NET 10, and that Chainguard's free tier does not retain older version-pinned tags for these images.
-
-Also note: the Wolfi builder runs as non-root, so `dotnet publish -o /app` (publishing to a root-level directory) fails with a permissions error. The publish path must be within the working directory (e.g. `-o /src/out`). This is fixed in `Dockerfile.wolfi-before` here.
+The Dockerfile works for net10.0 apps. Worth noting in the docs that Chainguard's `latest` has moved to .NET 10 and version-pinned tags are not available on the free tier.
 
 ---
 
@@ -118,7 +159,7 @@ VERSION           TAGS
 ASP.NET Core 8.x  8-alpine3.22, 8.0-alpine3.22 ...
 ```
 
-Correct image names and tags:
+Corrected (verified building and running):
 ```
 dhi.io/dotnet:8-sdk-alpine3.22      (was: dhi.io/dotnet-sdk:8-alpine3.21-dev)
 dhi.io/aspnetcore:8-alpine3.22      (was: dhi.io/dotnet-aspnet:8-alpine3.21)
@@ -126,9 +167,9 @@ dhi.io/aspnetcore:8-alpine3.22      (was: dhi.io/dotnet-aspnet:8-alpine3.21)
 
 ---
 
-### Java — `After` stages use wrong DHI image names and tags
+### Java — `After` stages use wrong DHI image name and tags
 
-`dhi.io/maven:3-alpine3.21-dev` and `dhi.io/eclipse-temurin:21-alpine3.21` do not exist. DHI maven tags require an explicit JDK version, and there are no alpine 3.21 builds:
+`dhi.io/maven:3-alpine3.21-dev` and `dhi.io/eclipse-temurin:21-alpine3.21` do not exist. DHI maven tags require an explicit JDK version and there are no alpine 3.21 builds:
 
 ```
 $ docker pull dhi.io/maven:3-alpine3.21-dev
@@ -143,7 +184,7 @@ Maven 3.x JDK 21.x (dev)  3-jdk21-alpine3.22-dev, 3.9-jdk21-alpine3.22-dev ...
 Eclipse Temurin 21.x JRE   21-alpine3.22, 21.0-alpine3.22 ...
 ```
 
-Correct tags:
+Corrected (verified building and running):
 ```
 dhi.io/maven:3-jdk21-alpine3.22-dev     (was: dhi.io/maven:3-alpine3.21-dev)
 dhi.io/eclipse-temurin:21-alpine3.22    (was: dhi.io/eclipse-temurin:21-alpine3.21)
@@ -153,12 +194,10 @@ dhi.io/eclipse-temurin:21-alpine3.22    (was: dhi.io/eclipse-temurin:21-alpine3.
 
 ### .NET — `After (single-stage)` has a redundant `cp` that silently no-ops
 
-The PR's single-stage Dockerfile includes:
-
 ```dockerfile
 RUN dotnet publish -c Release -o /app --no-restore
 WORKDIR /app
 RUN cp -r /src/bin/Release/net8.0/publish/* /app/ 2>/dev/null || true
 ```
 
-Because `dotnet publish -o /app` writes directly to `/app`, the default `bin/Release/net8.0/publish/` path is never created. The `cp` silently fails (`2>/dev/null || true`) and the image appears to build successfully. Remove the `cp` line — the output is already at `/app`.
+`dotnet publish -o /app` writes directly to `/app` — the `bin/Release/net8.0/publish/` path is never created when `-o` is specified. The `cp` silently fails and the build appears to succeed. Remove it.
