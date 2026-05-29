@@ -1,0 +1,15 @@
+#syntax=docker/dockerfile:1
+
+FROM dhi.io/maven:3-jdk21-alpine3.22-dev AS builder
+
+WORKDIR /app
+COPY . ./
+
+RUN mvn -B package -DskipTests
+
+FROM dhi.io/eclipse-temurin:21-alpine3.22
+
+WORKDIR /app
+COPY --from=builder /app/target/app.jar /app/app.jar
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

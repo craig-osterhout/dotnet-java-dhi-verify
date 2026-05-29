@@ -1,0 +1,15 @@
+#syntax=docker/dockerfile:1
+
+FROM cgr.dev/chainguard/maven:latest-dev AS builder
+
+WORKDIR /app
+COPY . ./
+
+RUN mvn -B package -DskipTests
+
+FROM cgr.dev/chainguard/jre:latest
+
+WORKDIR /app
+COPY --from=builder /app/target/app.jar /app/app.jar
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
